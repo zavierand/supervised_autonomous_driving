@@ -1,0 +1,70 @@
+# ==============================================================================
+# DATA AND MODELS (Use DVC for tracking these instead of Git)
+# ==============================================================================
+dataset/
+processed/
+steering/checkpoints/
+artifacts/
+*.csv
+*.json
+*.xlsx
+*.pt
+*.pth
+*.h5
+*.onnx
+*.joblib
+*.pkl
+
+# ==============================================================================
+# MACHINE LEARNING EXPERIMENTS AND LOGS
+# ==============================================================================
+outputs/
+runs/
+logs/
+tensorboard/
+wandb/
+mlruns/
+*.log
+
+# ==============================================================================
+# PYTHON ENVIRONMENT AND CACHE
+# ==============================================================================
+venv/
+.env
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+env/
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# ==============================================================================
+# JUPYTER NOTEBOOKS
+# ==============================================================================
+.ipynb_checkpoints
+*/.ipynb_checkpoints/*
+.virtual_documents/
+
+# ==============================================================================
+# IDE AND SYSTEM FILES
+# ==============================================================================
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
