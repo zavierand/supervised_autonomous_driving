@@ -1,0 +1,6 @@
+inference_model: /path/to/model.pth
+video_source: /path/to/IMG-frames
+
+misc:
+  date: ${now:%Y-%m-%d_%H-%M-%S}
+  title: "steering_run_${misc.date}"

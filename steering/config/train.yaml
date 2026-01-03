@@ -1,15 +1,23 @@
 hyperparams:
   lr: 1e-4
   batch_size: 64
-  epochs: 20
+  epochs: 10
   correction: 0.2
   split_ratio: 0.8
 
 paths:
-  csv_path: "/home_shared/grail_zavier/csci480-dl/proj2/dataset/self_driving_car_dataset_jungle/driving_log.csv"
-  img_dir: "/home_shared/grail_zavier/csci480-dl/proj2/dataset/self_driving_car_dataset_jungle/"
+  csv_path: path/to/driving_log.csv
+  img_dir: path/to/dataset
   checkpoint_dir: "checkpoints"
 
 model:
   name: "AttentivePilotNet"
   input_size: [66, 200]
+
+wandb:
+  project: "project_name"
+  entity: "wandb_username"
+
+misc:
+  date: ${now:%Y-%m-%d_%H-%M-%S}
+  save_path: "${paths.checkpoint_dir}/${misc.date}/"

@@ -4,6 +4,7 @@
 dataset/
 processed/
 steering/checkpoints/
+inference_outputs
 artifacts/
 *.csv
 *.json

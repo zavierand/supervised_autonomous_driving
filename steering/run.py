@@ -1,24 +1,22 @@
-# dependencies needed for inference
 import torch
 import cv2
 import numpy as np
 from pathlib import Path
 from torchvision import transforms
-
-# import our model
+import hydra
+from omegaconf import DictConfig
+from hydra.utils import get_original_cwd
+import os
 from model.network import AttentivePilotNet
 
-# import for command line args
-import argparse
-
 class PilotInference:
-    def __init__(self, model_path, device="cuda"):
-        self.device = torch.device(device)
+    def __init__(self, cfg: DictConfig, model_path, device="cuda"):
+        self.device = torch.device(device if torch.cuda.is_available() else "cpu")
         self.model = AttentivePilotNet().to(self.device)
         self.model.load_state_dict(torch.load(model_path, map_location=self.device))
         self.model.eval()
         
-        # Must match training transforms exactly
+        # Matches PilotNet standard input
         self.transform = transforms.Compose([
             transforms.ToPILImage(),
             transforms.Resize((66, 200)),
@@ -27,56 +25,82 @@ class PilotInference:
         ])
 
     def predict(self, frame):
-        # 1. Preprocess (Mirroring the Dataset logic)
         img = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
         img_cropped = img[60:135, :] # Crop sky/hood
         
-        # 2. Forward Pass
         input_tensor = self.transform(img_cropped).unsqueeze(0).to(self.device)
         with torch.no_grad():
             steering_angle = self.model(input_tensor).item()
-        
         return steering_angle
 
-    def visualize_prediction(self, frame, angle):
-        """Draws a steering wheel representation on the frame."""
-        h, w, _ = frame.shape
-        center_x, center_y = w // 2, h - 50
-        
-        end_x = int(center_x + 100 * np.sin(angle))
-        end_y = int(center_y - 100 * np.cos(angle))
-        
-        cv2.line(frame, (center_x, center_y), (end_x, end_y), (0, 255, 0), 5)
-        cv2.putText(frame, f"Steering: {angle:.2f}", (10, 30), 
-                    cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 255, 0), 2)
-        return frame
-
-if __name__ == "__main__":
-    inf = PilotInference("checkpoints/model_epoch_20.pth")
-    # arg parser for dataset name
-    img_folder = Path(f"dataset/self_driving_car_dataset_jungle/IMG")
+@hydra.main(version_base=None, config_path="config", config_name="run")
+def main(cfg: DictConfig):
+    # 1. Path Setup using get_original_cwd()
+    orig_cwd = get_original_cwd()
     
-    # create video writer to save the res
-    # Use 'avc1' for H.264 - this is what QuickTime/Macs love
-    fourcc = cv2.VideoWriter_fourcc(*'avc1')
+    # Anchor paths to your project root
+    model_path = os.path.join(orig_cwd, cfg.inference_model)
+    video_path = os.path.join(orig_cwd, cfg.video_source)
+    
+    # 2. Create the dynamic results directory
+    # We want this folder inside your project root, not inside Hydra's output folder
+    run_date = cfg.misc.date
+    results_dir = os.path.join(orig_cwd, "inference_outputs", run_date)
+    os.makedirs(results_dir, exist_ok=True)
+    
+    save_name = os.path.join(results_dir, "inference_output.mp4")
+    
+    # Initialize inference
+    inf = PilotInference(cfg=cfg, model_path=model_path)
+    
+    # 3. MP4 Setup
+    fourcc = cv2.VideoWriter_fourcc(*'mp4v')
+    width, height = 320, 160
+    out = cv2.VideoWriter(save_name, fourcc, 20.0, (width, height))
 
-    # Set resolution (must match the frame size exactly)
-    width, height = 320, 160 
-    out = cv2.VideoWriter('run_result.mp4', fourcc, 20.0, (width, height))
+    # 4. Image Discovery
+    img_paths = sorted(list(Path(video_path).glob("*.jpg")))
+    
+    if not img_paths:
+        print(f"No images found in: {video_path}")
+        return
 
-    for img_p in sorted(img_folder.glob("*.jpg"))[:500]:
-        frame = cv2.imread(str(img_p))
-        if frame is None: continue
+    print(f"Creating video: {save_name}")
+    print(f"Using {len(img_paths[:500])} frames for this run.")
+
+    for p in img_paths[:500]: 
+        frame = cv2.imread(str(p))
+        if frame is None:
+            continue
         
-        # Process
+        # Get prediction
         angle = inf.predict(frame)
-        viz_frame = inf.visualize_prediction(frame, angle)
         
-        # CRITICAL: Ensure the frame is resized to the Writer's dimensions
-        # If viz_frame is 160x320, this ensures no mismatch
-        out_frame = cv2.resize(viz_frame, (width, height))
+        # 5. Explicit Resize BEFORE HUD
+        viz_frame = cv2.resize(frame, (width, height))
         
-        out.write(out_frame)
+        # Draw Steering HUD
+        center_x, center_y = width // 2, height - 10
+        line_length = 50
+        # Convert prediction to x,y coords
+        end_x = int(center_x + line_length * np.sin(angle))
+        end_y = int(center_y - line_length * np.cos(angle))
+        
+        cv2.line(viz_frame, (center_x, center_y), (end_x, end_y), (0, 255, 0), 3)
+        cv2.putText(viz_frame, f"Steer: {angle:.3f}", (10, 25), 
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2)
+
+        # 6. Write frame
+        out.write(viz_frame)
 
     out.release()
-    print("✅ Video saved! QuickTime should play this now.")
+    
+    # Final check and feedback
+    if os.path.exists(save_name) and os.path.getsize(save_name) > 0:
+        print(f"Video saved! File size: {os.path.getsize(save_name) / 1024:.2f} KB")
+        print(f"Final Path: {save_name}")
+    else:
+        print(f"Video writing failed. Check if {results_dir} is writable.")
+
+if __name__ == "__main__":
+    main()

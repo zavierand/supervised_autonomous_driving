@@ -12,6 +12,7 @@ from omegaconf import DictConfig
 
 import os
 from tqdm import tqdm
+import wandb
 
 # import our dataloader and model
 from dataloader.loader import UdacityIndexDataset
@@ -19,6 +20,14 @@ from model.network import AttentivePilotNet
  
 @hydra.main(version_base=None, config_path="config", config_name="train")
 def train(cfg: DictConfig):
+
+    # init wandb
+    wandb.init(
+        project=cfg.wandb.project,
+        entity=cfg.wandb.entity, 
+    )
+
+    print("Configuration:\n", wandb.config)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     
     # apply our transforms to image idx stored in dataloader (better for hardware memory) 
@@ -64,11 +73,14 @@ def train(cfg: DictConfig):
             optimizer.step()
             pbar.set_postfix(loss=f"{loss.item():.5f}")
 
-        # save model checkpoints
-        if epoch % 5 == 0 or epoch == cfg.hyperparams.epochs - 1:
-            save_path = f"checkpoints/model_epoch_{epoch+1}.pth"
-        torch.save(model.state_dict(), save_path)
-        print(f"Saved: {os.path.join(os.getcwd(), save_path)}")
+        # save checkpoints
+        if (epoch + 1) % 10 == 0 or epoch == cfg.hyperparams.epochs - 1:
+            save_path = f"{cfg.misc.save_path}/model_epoch_{epoch+1}.pt"
+            os.makedirs(cfg.misc.save_path, exist_ok=True) # Defensive check
+            torch.save(model.state_dict(), save_path)
+            print(f"Saved: {save_path}")
+
+        wandb.log({"train/loss": loss.item()}, step=epoch)
 
 if __name__ == "__main__":
     train()
